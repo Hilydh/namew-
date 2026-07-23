@@ -1,0 +1,119 @@
+name: Temporary NewFoS REM transcript export
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/newfos_rem_export.yml
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download public REM transcripts and build verified archive
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import pathlib
+          import urllib.request
+          import zipfile
+
+          shared_name = "5pe32ovxalhn35m72o0pjiqfpgq3h8fa"
+          files = [
+              ("1936044930698", "Applications of TA 1.vtt"),
+              ("1936046855671", "Applications of TA 2.vtt"),
+              ("1936052614804", "Applications of TA 3.vtt"),
+              ("1936039077450", "Bootcamp Welcome.vtt"),
+              ("1936063470201", "Bootcamp closing.vtt"),
+              ("1936054804336", "COMSOL 1.vtt"),
+              ("1936054756269", "COMSOL 2.vtt"),
+              ("1936062693581", "Entrepreneurial Mindset and Bookending.vtt"),
+              ("1936060640837", "Experiments and Devices 1.vtt"),
+              ("1936054643379", "Experiemtns and Devices 2.vtt"),
+              ("1936014613294", "Geometric phase.vtt"),
+              ("1936081463601", "Industry Panel.vtt"),
+              ("1936058272401", "MATLAB.vtt"),
+              ("1936046360555", "Mentor Training Day 1.vtt"),
+              ("1936041923409", "Mentor Training Day 2.vtt"),
+              ("1936044318995", "Periodic Systems.vtt"),
+              ("1936015617046", "Reading Technical Materials.vtt"),
+              ("1936040306388", "Research vs Course.vtt"),
+              ("1936053942394", "STEM Identity.vtt"),
+              ("1936082811756", "Talking to different audiences and vetting companies.vtt"),
+              ("1936069998336", "Thinking from End-User Perspective.vtt"),
+              ("2272296465425", "GMT20260601-195005_Recording.transcript.vtt"),
+              ("2262997002821", "GMT20260602-145543_Recording.transcript.vtt"),
+              ("2262995569220", "GMT20260602-154752_Recording.transcript.vtt"),
+              ("2263007509781", "GMT20260602-172352_Recording.transcript.vtt"),
+              ("2272326899544", "GMT20260602-202433_Recording.transcript.vtt"),
+              ("2262938433214", "GMT20260603-145154_Recording.transcript.vtt"),
+              ("2272334061454", "GMT20260603-172726_Recording.transcript.vtt"),
+              ("2272346271681", "GMT20260603-192216_Recording.transcript.vtt"),
+              ("2272373972934", "GMT20260604-145513_Recording.transcript.vtt"),
+              ("2272396338754", "GMT20260604-165031_Recording.transcript.vtt"),
+              ("2272411312342", "GMT20260604-195348_Recording.transcript.vtt"),
+              ("2272418005201", "GMT20260605-145407_Recording.transcript.vtt"),
+              ("2272427540789", "GMT20260605-165622_Recording.transcript.vtt"),
+              ("2272422517253", "GMT20260605-175752_Recording.transcript.vtt"),
+              ("2335451644753", "ProjectManagment101transcript.vtt"),
+          ]
+
+          out = pathlib.Path("newfos_rem_vtt")
+          out.mkdir(parents=True, exist_ok=True)
+          manifest = []
+          for index, (file_id, name) in enumerate(files, 1):
+              url = (
+                  "https://app.box.com/index.php?rm=box_download_shared_file"
+                  f"&shared_name={shared_name}&file_id=f_{file_id}"
+              )
+              req = urllib.request.Request(
+                  url,
+                  headers={"User-Agent": "Mozilla/5.0 NewFoS transcript verifier"},
+              )
+              with urllib.request.urlopen(req, timeout=180) as response:
+                  data = response.read()
+                  final_url = response.geturl()
+                  content_type = response.headers.get("Content-Type", "")
+              if not data.lstrip(b"\xef\xbb\xbf").startswith(b"WEBVTT"):
+                  sample = data[:200].decode("utf-8", "replace")
+                  raise RuntimeError(
+                      f"{file_id} did not return WEBVTT; content_type={content_type}; "
+                      f"final_url={final_url}; sample={sample!r}"
+                  )
+              target = out / f"{file_id}.vtt"
+              target.write_bytes(data)
+              manifest.append(
+                  {
+                      "id": file_id,
+                      "name": name,
+                      "size": len(data),
+                      "sha1": hashlib.sha1(data).hexdigest(),
+                      "content_type": content_type,
+                      "final_url_host": urllib.request.urlparse(final_url).netloc
+                          if hasattr(urllib.request, "urlparse") else "",
+                  }
+              )
+              print(f"[{index:02d}/{len(files)}] {file_id}: {len(data)} bytes")
+
+          (out / "download_manifest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+          )
+          archive = pathlib.Path("newfos_rem_export.zip")
+          with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for path in sorted(out.iterdir()):
+                  zf.write(path, arcname=path.name)
+          print(f"Archive: {archive} ({archive.stat().st_size} bytes)")
+          PY
+      - name: Upload verified REM archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: newfos-rem-transcripts
+          path: newfos_rem_export.zip
+          if-no-files-found: error
+          retention-days: 1
