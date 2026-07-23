@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - .github/workflows/newfos_rem_export.yml
+  pull_request:
 
 permissions:
   contents: read
@@ -21,6 +22,7 @@ jobs:
           import hashlib
           import json
           import pathlib
+          import urllib.parse
           import urllib.request
           import zipfile
 
@@ -95,8 +97,7 @@ jobs:
                       "size": len(data),
                       "sha1": hashlib.sha1(data).hexdigest(),
                       "content_type": content_type,
-                      "final_url_host": urllib.request.urlparse(final_url).netloc
-                          if hasattr(urllib.request, "urlparse") else "",
+                      "final_url_host": urllib.parse.urlparse(final_url).netloc,
                   }
               )
               print(f"[{index:02d}/{len(files)}] {file_id}: {len(data)} bytes")
