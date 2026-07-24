@@ -1,0 +1,34 @@
+name: Temporary NewFoS CCW SCL shared-link probe
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe existing inherited shared link routes
+        shell: bash
+        run: |
+          python - <<'PY'
+          import urllib.request, urllib.error
+          tests = [
+              ("ccw-root-token", "https://app.box.com/index.php?rm=box_download_shared_file&shared_name=ukwaxf539ehtculjwfzg3oe52boonp9m&file_id=f_1990269659648"),
+              ("scl-root-token", "https://app.box.com/index.php?rm=box_download_shared_file&shared_name=ukwaxf539ehtculjwfzg3oe52boonp9m&file_id=f_1827082707832"),
+              ("ccw-direct", "https://arizona.box.com/file/1990269659648"),
+              ("scl-direct", "https://arizona.box.com/file/1827082707832"),
+          ]
+          for label, url in tests:
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 NewFoS verifier"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      data = r.read(256)
+                      print(label, "status", r.status, "type", r.headers.get("Content-Type"), "final", r.geturl(), "sample", repr(data[:100]))
+              except Exception as e:
+                  print(label, type(e).__name__, repr(str(e)))
+          PY
